@@ -173,3 +173,7 @@ cython_debug/
 # Local API credentials
 /env
 
+
+# Generated answers and local run logs
+/data/stock_data/answers*.json
+/运行情况.txt
