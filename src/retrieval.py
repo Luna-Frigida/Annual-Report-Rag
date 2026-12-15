@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 import os
 import numpy as np
 from src.reranking import LLMReranker
+from src.model_api import endpoint
 import hashlib
 import pandas as pd
 import time
@@ -101,12 +102,13 @@ class BM25Retriever:
 class VectorRetriever:
     def __init__(self, vector_db_dir: Path, documents_dir: Path, embedding_provider: str = "dashscope"):
         # 初始化向量检索器，加载所有向量库和文档
-        self.vector_db_dir = vector_db_dir
+        self.api = endpoint("EMBEDDING")
+        self.vector_db_dir = self.api.index_dir(vector_db_dir) if self.api else vector_db_dir
         self.documents_dir = documents_dir
         self.all_dbs = self._load_dbs()
         # 默认使用 dashscope 作为 embedding provider
         self.embedding_provider = embedding_provider.lower()
-        self.llm = self._set_up_llm()
+        self.llm = None if self.api else self._set_up_llm()
 
     def _set_up_llm(self):
         # 根据 embedding_provider 初始化对应的 LLM 客户端
@@ -126,7 +128,8 @@ class VectorRetriever:
             raise ValueError(f"不支持的 embedding provider: {self.embedding_provider}")
 
     def _get_embedding(self, text: str):
-        # 根据 embedding_provider 获取文本的向量表示
+        if self.api:
+            return self.api.embed([text])[0]
         if self.embedding_provider == "openai":
             embedding = self.llm.embeddings.create(
                 input=text,
@@ -135,6 +138,8 @@ class VectorRetriever:
             return embedding.data[0].embedding
         elif self.embedding_provider == "dashscope":
             import dashscope
+            if not dashscope.api_key:
+                raise ValueError("请在 .env 中填写 EMBEDDING_BASE_URL、EMBEDDING_API_KEY 和 EMBEDDING_MODEL_ID，或配置 DASHSCOPE_API_KEY")
             rsp = dashscope.TextEmbedding.call(
                 model="text-embedding-v1",
                 input=[text]
@@ -184,6 +189,8 @@ class VectorRetriever:
                 _log.warning(f"No sha1 found in metainfo for document {document_path.name}")
                 continue
             faiss_path = self.vector_db_dir / f"{sha1}.faiss"
+            if self.api and not faiss_path.exists():
+                raise ValueError("当前向量模型尚未建库，请点击「构建向量索引」")
             if not faiss_path.exists():
                 _log.warning(f"No matching vector DB found for document {document_path.name} (sha1={sha1})")
                 continue
@@ -243,6 +250,8 @@ class VectorRetriever:
         # 获取 query 的 embedding，支持 openai/dashscope
         embedding = self._get_embedding(query)
         embedding_array = np.array(embedding, dtype=np.float32).reshape(1, -1)
+        if embedding_array.shape[1] != vector_db.d or vector_db.ntotal != len(chunks):
+            raise ValueError("向量维度或分块数量不匹配，请重新构建向量索引")
         distances, indices = vector_db.search(x=embedding_array, k=actual_top_n)
         retrieval_results = []
         seen_pages = set()
@@ -306,7 +315,10 @@ class VectorRetriever:
 class HybridRetriever:
     def __init__(self, vector_db_dir: Path, documents_dir: Path):
         self.vector_retriever = VectorRetriever(vector_db_dir, documents_dir)
-        self.reranker = LLMReranker()
+        self.api = endpoint("RERANK")
+        self.reranker = None
+        if not self.api and not endpoint("LLM") and not self.vector_retriever.api:
+            self.reranker = LLMReranker()
         
     def retrieve_by_company_name(
         self, 
@@ -344,7 +356,10 @@ class HybridRetriever:
         )
         t1 = time.time()
         print(f"[计时] [HybridRetriever] 向量检索耗时: {t1-t0:.2f} 秒")
-        # 使用LLM对结果进行重排
+        if self.api:
+            return self.api.rerank(query, vector_results, top_n)
+        if self.reranker is None:
+            return vector_results[:top_n]
         print("[计时] [HybridRetriever] 开始LLM重排 ...")
         reranked_results = self.reranker.rerank_documents(
             query=query,

@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from src.retrieval import VectorRetriever, HybridRetriever
 from src.api_requests import APIProcessor
+from src.model_api import endpoint
 from tqdm import tqdm
 import pandas as pd
 import threading
@@ -36,7 +37,7 @@ class QuestionsProcessor:
         
         self.new_challenge_pipeline = new_challenge_pipeline
         self.return_parent_pages = parent_document_retrieval
-        self.llm_reranking = llm_reranking
+        self.llm_reranking = llm_reranking or endpoint("RERANK") is not None
         self.llm_reranking_sample_size = llm_reranking_sample_size
         self.top_n_retrieval = top_n_retrieval
         self.answering_model = answering_model
@@ -132,7 +133,7 @@ class QuestionsProcessor:
     def get_answer_for_company(self, company_name: str, question: str, schema: str) -> dict:
         # 针对单个公司，检索上下文并调用LLM生成答案
         t0 = time.time()
-        if self.llm_reranking:
+        if self.llm_reranking and not self.full_context:
             retriever = HybridRetriever(
                 vector_db_dir=self.vector_db_dir,
                 documents_dir=self.documents_dir

@@ -177,3 +177,6 @@ cython_debug/
 # Generated answers and local run logs
 /data/stock_data/answers*.json
 /运行情况.txt
+
+# Local model-specific FAISS indexes
+/data/*/databases*/vector_dbs/model-*/

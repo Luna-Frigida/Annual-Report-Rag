@@ -1,4 +1,33 @@
-# RAG Challenge Winner Solution
+# Annual Report RAG · 年报问答
+
+## 切换模型
+
+在仓库根目录安装依赖，首次使用时将 `.env.example` 复制为 `.env`，已有文件请直接编辑。
+系统环境变量优先。密钥只放在本地或云环境的安全设置中。
+
+| 配置前缀 | 自动追加路径 | 服务要求 |
+| --- | --- | --- |
+| LLM | `/chat/completions` | OpenAI 格式，模型能按提示输出 JSON |
+| EMBEDDING | `/embeddings` | OpenAI 格式，支持批量文本和带 index 的向量 |
+| RERANK | `/rerank` | 接受 query、documents、top_n，返回 results 数组中的 index 和 relevance_score |
+
+每组填写 `_BASE_URL`、`_API_KEY`、`_MODEL_ID`。例如服务地址是
+`https://example.com/v1/embeddings`，就填 `EMBEDDING_BASE_URL=https://example.com/v1`。
+使用可信的 HTTPS 服务，年报分块、问题或检索结果会发送到对应地址。
+
+```bash
+python -m pip install -r requirements.txt
+python -m streamlit run app_streamlit.py
+```
+
+- 推荐填好 LLM 和 EMBEDDING。RERANK 可整组留空，此时按向量检索顺序回答。
+- 修改后重启服务。第一次使用某个 Embedding 地址和模型 ID 时，在侧栏「模型配置」点击「构建向量索引」。会批量调用向量服务，可能收费。完成后可提问「中芯国际2024年主营业务是什么？」。
+- 索引按地址和模型 ID 独立保存，切回旧配置可复用。仅换密钥、生成或重排模型无需重建。若同一 ID 背后的模型或年报分块变了，请手动重建。
+- 未配置的生成或向量服务沿用原 DashScope 默认设置，需 `DASHSCOPE_API_KEY`。三组全空时保留原有重排逻辑和仓库自带索引。
+
+离线接口测试可运行 `python -m unittest discover -s tests`。
+
+## 原始竞赛项目说明（以下数据集与命令仅供参考）
 
 **Read more about this project:**
 - Russian: https://habr.com/ru/articles/893356/
@@ -11,31 +40,6 @@ This repository contains the winning solution for both prize nominations in the 
 - LLM reranking for improved context relevance
 - Structured output prompting with chain-of-thought reasoning
 - Query routing for multi-company comparisons
-
-## Disclaimer
-
-This is competition code - it's scrappy but it works. Some notes before you dive in:
-
-- IBM Watson integration won't work (it was competition-specific)
-- The code might have rough edges and weird workarounds
-- No tests, minimal error handling - you've been warned
-- You'll need your own API keys for OpenAI/Gemini
-- GPU helps a lot with PDF parsing (I used 4090)
-
-If you're looking for production-ready code, this isn't it. But if you want to explore different RAG techniques and their implementations - check it out!
-
-## Quick Start
-
-Clone and setup:
-```bash
-git clone https://github.com/IlyaRice/RAG-Challenge-2.git
-cd RAG-Challenge-2
-python -m venv venv
-venv\Scripts\Activate.ps1  # Windows (PowerShell)
-pip install -e . -r requirements.txt
-```
-
-Rename `env` to `.env` and add your API keys.
 
 ## Test Dataset
 

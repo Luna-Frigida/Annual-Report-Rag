@@ -1,5 +1,6 @@
 import streamlit as st
 from pathlib import Path
+from src.model_api import endpoint
 from src.pipeline import Pipeline, max_config
 
 # 你可以让 root_path 固定，也可以让用户输入
@@ -12,15 +13,29 @@ st.set_page_config(page_title="RAG Challenge 2", layout="wide")
 st.markdown("""
 <div style='background: linear-gradient(90deg, #7b2ff2 0%, #f357a8 100%); padding: 20px 0; border-radius: 12px; text-align: center;'>
     <h2 style='color: white; margin: 0;'>🚀 RAG Challenge 2</h2>
-    <div style='color: #fff; font-size: 16px;'>基于深度RAG系统，由RTX 5080 GPU加速 | 支持多公司年报问答 | 向量检索+LLM推理+GPT-4o</div>
+    <div style='color: #fff; font-size: 16px;'>年报问答 · 向量检索与来源定位</div>
 </div>
 """, unsafe_allow_html=True)
 
 # 左侧输入区
 with st.sidebar:
     st.header("查询设置")
-    # 仅单问题输入
-    user_question = st.text_area("输入问题", "请简要总结公司2022年主营业务的主要内容。", height=80)
+    with st.expander("模型配置"):
+        st.caption("在项目 .env 中填写 Base URL、API Key 和 Model ID，修改后重启服务。")
+        try:
+            models = {role: endpoint(role) for role in ("LLM", "EMBEDDING", "RERANK")}
+            for role, api in models.items():
+                fallback = "关闭" if role == "RERANK" and any(models.values()) else "默认 DashScope"
+                st.text(f"{role} · {api.model if api else fallback}")
+            if models["EMBEDDING"]:
+                st.caption("将所有年报分块发送到向量服务，可能产生费用。")
+                if st.button("构建向量索引"):
+                    with st.spinner("正在建库…"):
+                        pipeline.create_vector_dbs()
+                    st.success("向量索引已构建")
+        except Exception as exc:
+            st.error(str(exc))
+    user_question = st.text_area("输入问题", "请简要总结中芯国际2024年主营业务的主要内容。", height=80)
     submit_btn = st.button("生成答案", use_container_width=True)
 
 # 右侧主内容区

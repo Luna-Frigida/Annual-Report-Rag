@@ -15,6 +15,7 @@ import google.generativeai as genai
 from copy import deepcopy
 from tenacity import retry, stop_after_attempt, wait_fixed
 import dashscope
+from src.model_api import ChatProcessor, endpoint
 
 # OpenAI基础处理器，封装了消息发送、结构化输出、计费等逻辑
 class BaseOpenaiProcessor:
@@ -372,6 +373,11 @@ class BaseGeminiProcessor:
 
 class APIProcessor:
     def __init__(self, provider: Literal["openai", "ibm", "gemini", "dashscope"] ="dashscope"):
+        api = endpoint("LLM")
+        if api:
+            self.provider = "compatible"
+            self.processor = ChatProcessor(api)
+            return
         self.provider = provider.lower()
         if self.provider == "openai":
             self.processor = BaseOpenaiProcessor()
@@ -673,8 +679,10 @@ class AsyncOpenaiProcessor:
 # DashScope基础处理器，支持Qwen大模型对话
 class BaseDashscopeProcessor:
     def __init__(self):
-        # 从环境变量读取API-KEY
+        load_dotenv()
         dashscope.api_key = os.getenv("DASHSCOPE_API_KEY")
+        if not dashscope.api_key:
+            raise ValueError("请在 .env 中填写 LLM_BASE_URL、LLM_API_KEY 和 LLM_MODEL_ID，或配置 DASHSCOPE_API_KEY")
         self.default_model = 'qwen-turbo'
 
     def send_message(
